@@ -1,0 +1,71 @@
+name: Weekly Research Digest (AI x XAFS x Inorganic Chem)
+
+on:
+  schedule:
+    # 毎週日曜 21:00 JST（12:00 UTC）に自動実行
+    - cron: "0 12 * * 0"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "集計基準日（YYYY-MM-DD、省略時は本日の日本時間）"
+        required: false
+        default: ""
+      days:
+        description: "遡り日数（デフォルト: 7）"
+        required: false
+        default: "7"
+
+permissions:
+  contents: write
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Aggregate weekly research digest
+        env:
+          GITHUB_TOKEN: ${{ secrets.CROSS_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+          INPUT_DATE: ${{ github.event.inputs.date }}
+          INPUT_DAYS: ${{ github.event.inputs.days }}
+        run: |
+          ARGS=(
+            "--github-summary"
+            "--output" "output/weekly_research_digest.md"
+            "--output-json" "output/weekly_research_digest.json"
+            "--reports-dir" "reports"
+          )
+          if [ -n "$INPUT_DATE" ]; then
+            ARGS+=("--date" "$INPUT_DATE")
+          fi
+          if [ -n "$INPUT_DAYS" ]; then
+            ARGS+=("--days" "$INPUT_DAYS")
+          fi
+          python3 weekly_research_digest.py "${ARGS[@]}"
+
+      - name: Commit weekly report to reports/
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/
+          if git diff --cached --quiet; then
+            echo "No report changes to commit."
+          else
+            WEEK_TAG=$(TZ="Asia/Tokyo" date +"%G-W%V")
+            git commit -m "chore(reports): update weekly research digest (${WEEK_TAG})"
+            git push
+          fi
+
+      - name: Upload weekly research digest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-research-digest-report
+          path: output/
+          retention-days: 90
