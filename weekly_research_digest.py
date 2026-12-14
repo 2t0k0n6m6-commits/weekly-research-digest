@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """週次研究論文ダイジェスト（AI × XAFS × 無機化学/触媒 横断集計）スクリプト.
 
-3つの日次論文リポジトリ（daily-ai-papers / daily-xafs-papers / daily-inorganic-chem-papers）の
+3つの研究論文リポジトリ（daily-ai-papers / weekly-xafs-research / daily-inorganic-chem-papers）の
 直近7日間の reports/YYYY-MM-DD.md を横断収集・重複排除し、
 「XAFS × 触媒/オペランド × AI/ML」の交差点論文と今週の必読TOP5、
 頻出キーワード・手法トレンドを Markdown / JSON で出力します。
@@ -29,7 +29,7 @@ USER_AGENT = "weekly-research-digest/1.0 (https://github.com/2t0k0n6m6-commits/w
 
 SOURCE_REPOS: list[tuple[str, str, str]] = [
     ("ai", "2t0k0n6m6-commits/daily-ai-papers", "🤖 AI論文"),
-    ("xafs", "2t0k0n6m6-commits/daily-xafs-papers", "🔬 XAFS論文"),
+    ("xafs", "2t0k0n6m6-commits/weekly-xafs-research", "🔬 XAFS論文（週次）"),
     ("inorg", "2t0k0n6m6-commits/daily-inorganic-chem-papers", "🧪 無機化学・触媒"),
 ]
 
@@ -151,7 +151,7 @@ def parse_report_markdown(
     repo_key: str,
     report_date: str,
 ) -> list[PaperRecord]:
-    """daily-ai-papers / daily-xafs-papers / daily-inorganic-chem-papers のレポートを統一パースする."""
+    """daily-ai-papers / weekly-xafs-research / daily-inorganic-chem-papers のレポートを統一パースする."""
     records: list[PaperRecord] = []
     current_h2 = ""
     current_section = ""
