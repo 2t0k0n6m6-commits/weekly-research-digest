@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""週次研究論文ダイジェスト（AI × XAFS × 無機化学/触媒 横断集計）スクリプト.
+"""週次研究論文ダイジェスト（化学 × AI 交差点フォーカス）スクリプト.
 
 3つの研究論文リポジトリ（daily-ai-papers / weekly-xafs-research / daily-inorganic-chem-papers）の
 直近7日間の reports/YYYY-MM-DD.md を横断収集・重複排除し、
-「XAFS × 触媒/オペランド × AI/ML」の交差点論文と今週の必読TOP5、
+「化学（無機・触媒・XAFS/分光・材料・分子）× AI/ML」の交差点論文と今週の必読TOP5、
 頻出キーワード・手法トレンドを Markdown / JSON で出力します。
 
 Python 3.12+ の標準ライブラリのみで動作します。
@@ -33,41 +33,43 @@ SOURCE_REPOS: list[tuple[str, str, str]] = [
     ("inorg", "2t0k0n6m6-commits/daily-inorganic-chem-papers", "🧪 無機化学・触媒"),
 ]
 
+CHEMISTRY_AXIS = "化学（触媒・材料・分子・分光）"
+AI_AXIS = "AI・ML（機械学習・生成AI・LLM・MLIP）"
+
 AXIS_PATTERNS: dict[str, re.Pattern[str]] = {
-    "XAFS・分光/オペランド": re.compile(
-        r"\b(?:xafs|xanes|exafs|xas|feff|fdmnes|herfd|rixs|qxafs|sqxas|operando|in situ|drifts|seiras|raman|xps|eels)\b"
-        r"|synchrotron|x-ray absorption|x-ray spectroscop|放射光|吸収端",
-        re.IGNORECASE,
-    ),
-    "無機化学・触媒・材料": re.compile(
-        r"\b(?:oer|her|orr|co2rr|no3rr|nrr|pemwe|sac)\b"
+    CHEMISTRY_AXIS: re.compile(
+        r"\b(?:chem|chemistry|chemical|oer|her|orr|co2rr|no3rr|nrr|pemwe|sac|mof|cof"
+        r"|xafs|xanes|exafs|xas|feff|fdmnes|herfd|rixs|qxafs|sqxas|operando|drifts|seiras|raman|xps|eels|nmr)\b"
         r"|cataly|electrocataly|photocataly|water splitting|electrolysis|oxide|zeolite"
         r"|single-atom|nanocatalyst|battery|solid-state|electrolyte|crystal|materials design"
-        r"|inverse materials|perovskite|alloy|触媒|無機|結晶|材料設計",
+        r"|inverse materials|perovskite|alloy|molecul|polymer|synthesis|reaction|ligand|complex"
+        r"|synchrotron|x-ray absorption|spectroscop"
+        r"|化学|触媒|無機|有機|分子|合成|反応|結晶|材料設計|電池|電解|放射光|分光|吸収端",
         re.IGNORECASE,
     ),
-    "AI・ML・計算科学": re.compile(
-        r"\b(?:dft|llm|mlip|ai|ml)\b"
-        r"|machine learning|deep learning|reinforcement learning|diffusion model|neural network"
-        r"|foundation model|interatomic potential|bayesian|active learning|generative"
-        r"|density functional theory|ab initio|第一原理|機械学習|強化学習|拡散モデル",
+    AI_AXIS: re.compile(
+        r"\b(?:llm|llms|mlip|mlips|gnn|gnns|vae|gan|ai|ml|rl)\b"
+        r"|machine learning|machine-learning|deep learning|reinforcement learning|diffusion model"
+        r"|neural network|graph neural|foundation model|large language model|interatomic potential"
+        r"|bayesian optimization|active learning|generative model|generative diffusion"
+        r"|autonomous lab|self-driving lab|surrogate model|transformer|ai agent|agentic"
+        r"|機械学習|深層学習|強化学習|拡散モデル|生成AI|基盤モデル|ベイズ最適化|自律実験|ニューラルネット",
         re.IGNORECASE,
     ),
 }
 
 TREND_KEYWORDS: list[tuple[str, str]] = [
-    ("operando / in situ", r"\boperando\b|\bin situ\b"),
-    ("XANES / EXAFS / XAS", r"\bxanes\b|\bexafs\b|\bxafs\b|\bxas\b|\bsqxas\b"),
+    ("AI / ML / 深層学習 / 基盤モデル", r"machine learning|deep learning|neural network|foundation model|\bml\b|\bai\b|機械学習|深層学習|基盤モデル"),
+    ("MLIP / 機械学習ポテンシャル", r"\bmlip\b|interatomic potential|machine-learning potential|機械学習ポテンシャル"),
+    ("逆材料設計 / 結晶・分子生成（拡散/生成モデル）", r"materials design|inverse materials|crystal generation|molecular generation|diffusion model|結晶構造|分子生成|拡散モデル"),
+    ("LLM / AIエージェント × 化学・研究", r"\bllm\b|large language model|agent|autonomous lab|self-driving|自律実験"),
+    ("ベイズ最適化 / Active Learning / 強化学習", r"bayesian|active learning|reinforcement learning|ベイズ最適化|強化学習"),
+    ("GNN / グラフニューラルネット", r"\bgnn\b|graph neural"),
+    ("XANES / EXAFS / XAFS・分光解析", r"\bxanes\b|\bexafs\b|\bxafs\b|\bxas\b|\bsqxas\b|spectroscop|分光"),
+    ("operando / in situ 計測", r"\boperando\b|\bin situ\b"),
+    ("水電解 / OER / HER / CO2RR / 触媒", r"\boer\b|\bher\b|co2rr|cataly|electrocataly|触媒"),
+    ("電池 / 固体電解質 / エネルギー材料", r"battery|electrolyte|solid-state|cathode|anode|電池"),
     ("DFT / 第一原理計算", r"\bdft\b|density functional|第一原理"),
-    ("AI / ML / 強化学習 / 生成モデル", r"machine learning|reinforcement learning|diffusion|llm|agent|機械学習|強化学習|拡散モデル"),
-    ("CO2RR / CO2転換", r"co2rr|co2 reduction|co2 electrolysis|co2水素化"),
-    ("水電解 / OER / HER", r"\boer\b|\bher\b|water electrolysis|water splitting|pemwe"),
-    ("NO3RR / 窒素転換 / NH3", r"no3rr|nitrate|ammonia|nh3"),
-    ("単原子触媒 (SAC) / 希薄ドープ", r"single-atom|atomically dilute|\bsac\b"),
-    ("逆材料設計 / 結晶生成", r"materials design|crystal|結晶構造"),
-    ("DRIFTS / IR / Raman / XPS", r"drifts|seiras|raman|xps|eels"),
-    ("ワールドモデル / 動画・マルチモーダル", r"world model|ワールドモデル|multimodal|マルチモーダル"),
-    ("推論最適化 / 蒸留 / 協調推論", r"distillation|自己蒸留|slm|推論"),
 ]
 
 
@@ -88,7 +90,10 @@ class PaperRecord:
 
     @property
     def is_crossover(self) -> bool:
-        return len(self.axes) >= 2 or len(self.source_repos) >= 2
+        """化学とAIの両軸にまたがる交差点論文かどうかを判定する."""
+        if CHEMISTRY_AXIS in self.axes and AI_AXIS in self.axes:
+            return True
+        return "ai" in self.source_repos and bool(self.source_repos & {"xafs", "inorg"})
 
 
 def _fetch_repo_file(repo_slug: str, path_in_repo: str, timeout: int = 15) -> str | None:
@@ -317,18 +322,22 @@ def merge_and_score_papers(records: list[PaperRecord]) -> list[PaperRecord]:
             if pat.search(blob):
                 axes.append(axis_name)
         p.axes = axes
+        if "xafs" in p.source_repos or "inorg" in p.source_repos:
+            if CHEMISTRY_AXIS not in p.axes:
+                p.axes.insert(0, CHEMISTRY_AXIS)
+        if "ai" in p.source_repos:
+            if AI_AXIS not in p.axes:
+                p.axes.append(AI_AXIS)
 
         bonus = 0.0
-        if len(axes) >= 3:
+        if p.is_crossover:
             bonus += 25.0
-        elif len(axes) == 2:
-            bonus += 12.0
         if len(p.source_repos) >= 2:
             bonus += 15.0
         p.weekly_score = round(p.score + bonus, 1)
         result.append(p)
 
-    result.sort(key=lambda p: (p.weekly_score, p.score), reverse=True)
+    result.sort(key=lambda p: (p.is_crossover, p.weekly_score, p.score), reverse=True)
     return result
 
 
@@ -424,16 +433,16 @@ def render_markdown(
     top_venues = ", ".join(f"{v} ({c})" for v, c in venue_counter.most_common(5)) or "--"
 
     lines: list[str] = [
-        f"# 🧬 週次研究論文ダイジェスト｜{iso_year}-W{iso_week:02d}（{start_date.isoformat()} 〜 {end_date.isoformat()}）",
+        f"# 🧬 週次研究論文ダイジェスト（化学 × AI 交差点）｜{iso_year}-W{iso_week:02d}（{start_date.isoformat()} 〜 {end_date.isoformat()}）",
         "",
         f"- 作成時刻（JST）: {generated_at.strftime('%Y-%m-%d %H:%M JST')}",
         f"- 集計ユニーク論文数: **{len(papers)}本**（🤖 AI: {ai_cnt}本［{files_loaded.get('ai', 0)}日分］ / 🔬 XAFS: {xafs_cnt}本［{files_loaded.get('xafs', 0)}日分］ / 🧪 無機化学: {inorg_cnt}本［{files_loaded.get('inorg', 0)}日分］）",
-        f"- 🔀 **分野交差点（クロスオーバー）論文**: **{len(crossovers)}本**",
+        f"- 🔀 **化学 × AI 交差点（AI for Chemistry）論文**: **{len(crossovers)}本**",
         f"- 主要掲載誌 TOP 5: {top_venues}",
     ]
 
     # 1. 今週の必読 TOP 5
-    lines.extend(["", "## 🏆 今週の必読 TOP 5（統合インパクト＋交差点優先）", ""])
+    lines.extend(["", "## 🏆 今週の必読 TOP 5（化学 × AI 交差点・統合インパクト優先）", ""])
     if papers:
         lines.append("| 順位 | 出典 | 交差点タグ | タイトル | 掲載誌 / 公開日 | 週次スコア | リンク |")
         lines.append("| ---: | :--- | :--- | :--- | :--- | ---: | :---: |")
@@ -449,19 +458,19 @@ def render_markdown(
     else:
         lines.append("対象期間の論文が見つかりませんでした。")
 
-    # 2. 3分野クロスオーバー（交差点）論文
-    lines.extend(["", f"## 🔀 分野交差点（XAFS × 触媒/材料 × AI/ML）注目論文（上位12本 / 計{len(crossovers)}本）", ""])
+    # 2. 化学 × AI 交差点（AI for Chemistry）注目論文
+    lines.extend(["", f"## 🔀 化学 × AI 交差点（AI for Chemistry）注目論文（上位15本 / 計{len(crossovers)}本）", ""])
     if crossovers:
         lines.append("| # | 交差点軸 | 出典 | タイトル | 掲載誌 | 週次スコア | リンク |")
         lines.append("| ---: | :--- | :--- | :--- | :--- | ---: | :---: |")
-        for idx, p in enumerate(crossovers[:12], 1):
+        for idx, p in enumerate(crossovers[:15], 1):
             disp_title = p.title_ja if p.title_ja else p.title
             link_s = f"[Paper]({p.url})" if p.url else "--"
             lines.append(
                 f"| {idx} | {' × '.join(p.axes)} | {repo_badges(p.source_repos)} | {disp_title.replace('|', '｜')} | {p.venue or '--'} | **{p.weekly_score:.1f}** | {link_s} |"
             )
     else:
-        lines.append("今週の交差点該当論文はありませんでした。")
+        lines.append("今週の化学 × AI 交差点該当論文はありませんでした。")
 
     # 3. 注目キーワード・手法トレンド
     trends = compute_trend_counts(papers)

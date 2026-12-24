@@ -24,30 +24,40 @@ SAMPLE_XAFS_MD = """
 """
 
 
+SAMPLE_PURE_CHEM_MD = """
+### 1. Operando XAFS and DFT study of Cu-based CO2RR catalysts
+- **分野**: ⚡ 触媒・エネルギー材料 | **スコア**: 70.0 (IF相当 15.0)
+- **掲載誌 / 公開日**: JACS (2026-12-09) | **リンク**: [10.1021/jacs.test02](https://doi.org/10.1021/jacs.test02)
+- **Abstract**: We perform operando XANES and EXAFS with DFT calculations to elucidate Cu oxidation states during CO2 electroreduction.
+"""
+
+
 class TestWeeklyResearchDigest(unittest.TestCase):
     def test_parse_merge_and_crossover(self) -> None:
         ai_recs = wrd.parse_report_markdown(SAMPLE_AI_MD, "ai", "2026-12-10")
         xafs_recs = wrd.parse_report_markdown(SAMPLE_XAFS_MD, "xafs", "2026-12-10")
-        merged = wrd.merge_and_score_papers(ai_recs + xafs_recs)
+        pure_chem_recs = wrd.parse_report_markdown(SAMPLE_PURE_CHEM_MD, "inorg", "2026-12-10")
+        merged = wrd.merge_and_score_papers(ai_recs + xafs_recs + pure_chem_recs)
 
-        self.assertEqual(len(merged), 2)
-        # XAFS x 触媒 x AI/ML の3軸交差点論文がトップになる
-        self.assertEqual(len(merged[0].axes), 3)
-        self.assertTrue(merged[0].is_crossover)
-        self.assertAlmostEqual(merged[0].weekly_score, 80.0, places=1)
-        # AI の逆材料設計論文も 2軸交差点
-        self.assertTrue(merged[1].is_crossover)
+        self.assertEqual(len(merged), 3)
+        # 化学 × AI 交差点論文が上位2件（純粋な化学+DFT論文は交差点にならない）
+        crossovers = [p for p in merged if p.is_crossover]
+        non_crossovers = [p for p in merged if not p.is_crossover]
+        self.assertEqual(len(crossovers), 2)
+        self.assertEqual(len(non_crossovers), 1)
+        self.assertIn("Cu-based CO2RR", non_crossovers[0].title)
+        self.assertTrue(all(wrd.CHEMISTRY_AXIS in p.axes and wrd.AI_AXIS in p.axes for p in crossovers))
 
         md = wrd.render_markdown(
             dt.date(2026, 12, 10),
             7,
             dt.datetime(2026, 12, 10, 21, 0, tzinfo=wrd.JST),
             merged,
-            {"ai": 1, "xafs": 1, "inorg": 0},
+            {"ai": 1, "xafs": 1, "inorg": 1},
             [],
         )
         self.assertIn("今週の必読 TOP 5", md)
-        self.assertIn("分野交差点", md)
+        self.assertIn("化学 × AI 交差点", md)
         self.assertIn("Nature Machine Intelligence", md)
 
 
