@@ -41,10 +41,10 @@ AXIS_PATTERNS: dict[str, re.Pattern[str]] = {
         r"\b(?:chem|chemistry|chemical|oer|her|orr|co2rr|no3rr|nrr|pemwe|sac|mof|cof"
         r"|xafs|xanes|exafs|xas|feff|fdmnes|herfd|rixs|qxafs|sqxas|operando|drifts|seiras|raman|xps|eels|nmr)\b"
         r"|cataly|electrocataly|photocataly|water splitting|electrolysis|oxide|zeolite"
-        r"|single-atom|nanocatalyst|battery|solid-state|electrolyte|crystal|materials design"
-        r"|inverse materials|perovskite|alloy|molecul|polymer|synthesis|reaction|ligand|complex"
-        r"|synchrotron|x-ray absorption|spectroscop"
-        r"|化学|触媒|無機|有機|分子|合成|反応|結晶|材料設計|電池|電解|放射光|分光|吸収端",
+        r"|single-atom|nanocatalyst|battery|solid-state|electrolyte|crystal|materials design|materials science"
+        r"|inverse materials|perovskite|alloy|molecul|polymer|synthesis|ligand|coordination complex|metal complex"
+        r"|reaction pathway|transition state|synchrotron|x-ray absorption|spectroscop"
+        r"|化学|触媒|無機|有機|分子|合成|結晶|材料設計|材料科学|電池|電解|放射光|分光|吸収端",
         re.IGNORECASE,
     ),
     AI_AXIS: re.compile(
@@ -316,7 +316,7 @@ def merge_and_score_papers(records: list[PaperRecord]) -> list[PaperRecord]:
 
     result: list[PaperRecord] = []
     for p in merged.values():
-        blob = f"{p.title} {p.title_ja} {p.summary} {p.category}"
+        blob = f"{p.title} {p.title_ja} {p.summary}"
         axes: list[str] = []
         for axis_name, pat in AXIS_PATTERNS.items():
             if pat.search(blob):
