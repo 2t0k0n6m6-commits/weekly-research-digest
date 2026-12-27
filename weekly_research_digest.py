@@ -295,13 +295,64 @@ def normalize_paper_key(p: PaperRecord) -> str:
 
 
 def merge_and_score_papers(records: list[PaperRecord]) -> list[PaperRecord]:
-    merged: dict[str, PaperRecord] = {}
+    from difflib import SequenceMatcher
+    import unicodedata
+
+    def _extract_keys(rec: PaperRecord) -> tuple[str, str, str, str]:
+        url = (rec.url or "").strip()
+        doi = ""
+        if "doi.org/" in url.lower():
+            doi = url.lower().split("doi.org/", 1)[1].split("?", 1)[0].strip("/")
+        arxiv = ""
+        if "arxiv.org/" in url.lower():
+            m = re.search(r"(\d{4}\.\d{4,5})", url)
+            if m:
+                arxiv = m.group(1)
+        norm_url = url.split("?", 1)[0].rstrip("/").lower()
+        norm_title = re.sub(
+            r"[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+",
+            "",
+            unicodedata.normalize("NFKC", rec.title or rec.title_ja or "").lower(),
+        )[:100]
+        return doi, arxiv, norm_url, norm_title
+
+    merged_list: list[PaperRecord] = []
+    by_doi: dict[str, PaperRecord] = {}
+    by_arxiv: dict[str, PaperRecord] = {}
+    by_url: dict[str, PaperRecord] = {}
+    by_title: dict[str, PaperRecord] = {}
+    title_entries: list[tuple[str, PaperRecord]] = []
+
     for rec in records:
-        key = normalize_paper_key(rec)
-        if key not in merged:
-            merged[key] = rec
+        doi, arxiv, norm_url, norm_title = _extract_keys(rec)
+        existing: PaperRecord | None = None
+        if doi and doi in by_doi:
+            existing = by_doi[doi]
+        elif arxiv and arxiv in by_arxiv:
+            existing = by_arxiv[arxiv]
+        elif norm_url and norm_url in by_url:
+            existing = by_url[norm_url]
+        elif norm_title and norm_title in by_title:
+            existing = by_title[norm_title]
+        elif norm_title and len(norm_title) >= 18:
+            for prev_t, prev_rec in title_entries:
+                if abs(len(norm_title) - len(prev_t)) <= max(8, int(max(len(norm_title), len(prev_t)) * 0.2)):
+                    if SequenceMatcher(None, norm_title, prev_t).ratio() >= 0.86:
+                        existing = prev_rec
+                        break
+
+        if existing is None:
+            merged_list.append(rec)
+            if doi:
+                by_doi[doi] = rec
+            if arxiv:
+                by_arxiv[arxiv] = rec
+            if norm_url:
+                by_url[norm_url] = rec
+            if norm_title:
+                by_title[norm_title] = rec
+                title_entries.append((norm_title, rec))
         else:
-            existing = merged[key]
             existing.source_repos.update(rec.source_repos)
             existing.report_dates.update(rec.report_dates)
             existing.score = max(existing.score, rec.score)
@@ -313,9 +364,15 @@ def merge_and_score_papers(records: list[PaperRecord]) -> list[PaperRecord]:
                 existing.venue = rec.venue
             if not existing.url and rec.url:
                 existing.url = rec.url
+            if doi and doi not in by_doi:
+                by_doi[doi] = existing
+            if arxiv and arxiv not in by_arxiv:
+                by_arxiv[arxiv] = existing
+            if norm_url and norm_url not in by_url:
+                by_url[norm_url] = existing
 
     result: list[PaperRecord] = []
-    for p in merged.values():
+    for p in merged_list:
         blob = f"{p.title} {p.title_ja} {p.summary}"
         axes: list[str] = []
         for axis_name, pat in AXIS_PATTERNS.items():
